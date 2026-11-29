@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+build*/
+results*/
+# These frozen fixtures/ELFs are intentional test inputs, overriding Chipyard's
+# global *.bin/*.elf ignore rules. Do not use git add -f for generated RTL.
+!firmware/elf/*.elf
+!firmware/sources/**/*.bin
