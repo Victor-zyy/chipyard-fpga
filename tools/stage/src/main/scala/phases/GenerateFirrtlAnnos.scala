@@ -22,6 +22,11 @@ class GenerateFirrtlAnnos extends Phase with PreservesAll with HasChipyardStageU
       // Remove CustomFileEmission, those are serialized automatically by Stages
       case (_: Unserializable | _: TargetDirAnnotation | _: CustomFileEmission) =>
         None
+      // CIRCT embeds these in .fir. Make also supplies this .anno.json;
+      // a second copy would define two sources for the same BoringUtils pin.
+      // Keep the inline copy and preserve all other external annotations.
+      case (_: firrtl.passes.wiring.SourceAnnotation | _: firrtl.passes.wiring.SinkAnnotation) =>
+        None
       case a =>
         Some(a)
     }

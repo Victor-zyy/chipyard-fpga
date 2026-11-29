@@ -51,7 +51,9 @@ def main():
     failure=False
     for test in tests:
         name=test['test'];elf=root/test['elf'];work=out/name;work.mkdir();log=out/(name+'.log')
-        cmd=[str(sim),'+permissive',f'+max-cycles={a.max_cycles}',f'+verilator+seed+{a.seed}']
+        # TestDriver gates Chisel printf with verbose && !reset. Enable it so
+        # the end-of-window RTL snapshots reach the captured simulator log.
+        cmd=[str(sim),'+permissive','+verbose',f'+max-cycles={a.max_cycles}',f'+verilator+seed+{a.seed}']
         if not a.no_dramsim:cmd+=['+dramsim',f'+dramsim_ini_dir={ini}']
         cmd+=[f'+loadmem={elf}','+permissive-off',str(elf)]
         (out/(name+'.command.txt')).write_text(shlex.join(cmd)+'\n')

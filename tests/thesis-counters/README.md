@@ -18,6 +18,8 @@
 
 Gemmini 中的观察性连接：`Controller.scala`、`Scratchpad.scala`、`DMA.scala`、`ExecuteController.scala`、`LoopConv.scala`、`LoopMatmul.scala`。新增 `ThesisPerf.scala`；Chipyard 新增 `fpga/src/main/scala/zu19eg/ThesisCounterConfigs.scala`。
 
+构建支持修复位于 `tools/stage/src/main/scala/phases/GenerateFirrtlAnnos.scala`：CIRCT 已将跨模块 `SourceAnnotation/SinkAnnotation` 内嵌在 `.fir`，外部 `.anno.json` 不再重复导出这两类注解，其他外部注解保留。否则 Make 同时加载 `.fir` 和追加注解文件会报 `More than one ... SourceAnnotation`。这只修正构建输入，不改 Rocket 或 Gemmini 的运算、队列和握手逻辑。静态检查必须覆盖 Make 使用的 `.fir`、外部注解、层次输出和 SRAM 替换流程，不能只检查 `.fir`。
+
 已有 board config 的 `GemminiThesisPerfKey=false`，不会生成监测寄存器、跨模块观察线或打印。DMA 构造函数新增的名字参数仅区分仿真统计路径，默认值保留旧调用。测试只支持单 Gemmini，且禁止 Gemmini 内部 clock gate，以保持各模块窗口同一时钟。
 
 ## 在 EDA 上先运行计数模块校准
@@ -36,7 +38,9 @@ bash tests/thesis-counters/run-monitor.sh "$PWD/tests/build-thesis-monitor-20261
 这里生成 **TestHarness**，不是 FPGA `Zu19egHarness`，不运行 Vivado：
 
 ```bash
-make -C sims/verilator SBT_PROJECT=fpga \
+make -C sims/verilator SBT_PROJECT=chipyard_fpga \
+  GENERATOR_PACKAGE=chipyard \
+  MODEL=TestHarness MODEL_PACKAGE=chipyard.harness TOP=ChipTop \
   CONFIG_PACKAGE=chipyard.fpga.zu19eg \
   CONFIG=GemminiThesisCountersSimConfig -j4
 ```
@@ -47,7 +51,7 @@ make -C sims/verilator SBT_PROJECT=fpga \
 sims/verilator/simulator-chipyard.harness-GemminiThesisCountersSimConfig
 ```
 
-已有的 MemReq16/32 旧模拟器没有此观测，不可代用。若上游 Make 的默认模型不同，显式补 `MODEL=TestHarness MODEL_PACKAGE=chipyard.harness TOP=ChipTop`。配置保持 WS、DIM32、SPAD512 KiB、ACC128 KiB、MemReq32、ScalePipe、SiLU、ExactGather-SPAD，不启用 LayerMatmul。
+`chipyard_fpga` 是 `build.sbt` 中包含 `fpga/src` 的 SBT 项目名，`fpga` 只是目录名，不是项目 ID。`GENERATOR_PACKAGE=chipyard` 指定已有的 `chipyard.Generator`；顶层显式使用仿真的 `TestHarness`。已有的 MemReq16/32 旧模拟器没有此观测，不可代用。配置保持 WS、DIM32、SPAD512 KiB、ACC128 KiB、MemReq32、ScalePipe、SiLU、ExactGather-SPAD，不启用 LayerMatmul。
 
 ## 完整 SoC 执行顺序
 
@@ -78,6 +82,8 @@ python3 tests/thesis-counters/firmware/rebuild.py \
 默认每个 ELF 的 host 超时为 3600 s、TestDriver 上限为 10^9 周期；每 60 s 打印一次宿主机进度。上限不是芯片频率，也不是性能结果。超时不自动判定 RTL 死锁，不重试、不改 seed、不自动改存储模型。程序在 `satp=bare` 的 M-mode 执行，不重现 Linux 页表或 HugeTLB。
 
 每种模式独立启动模拟器，保持相同 seed 和存储模型。默认采用 Chipyard DRAMSim；`--no-dramsim` 是另一个明确的实验条件，不能与 DRAMSim 数据混为一批。每个工作负载的各模式 `.text` SHA256 必须相同，仅独立 selection 对象的模式初值不同；没有模式间的有意热缓存复用。操作本身造成的缓存差异属于本微基准条件，不推断为板端普遍速度。
+
+运行器自动添加 `+verbose`，开启 `TestDriver.printf_cond` 控制的 Chisel 仿真打印，否则窗口快照不会输出。监控器在窗口结束时由 RTL `printf` 输出 `THESIS_METRIC`，由 Verilator 编译后的宿主机代码写入 stdout/stderr；运行器将两路输出合并到每个测试的 `.log`，分析器再生成 `summary.json` 和 `analysis.json`。这不经过被仿真 CPU 的 UART，也不通过 CPU 逐项读取 counter。`+verbose` 同时启用其他 Chisel 打印，原始日志可能包含 Rocket 执行跟踪，增加宿主机运行时间及日志大小；不能以宿主机耗时衡量加速器性能。
 
 ## 测量窗口和 Counter 定义
 

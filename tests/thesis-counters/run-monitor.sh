@@ -33,7 +33,7 @@ set +e
   > "$out_dir/negative.log" 2>&1
 status=$?
 set -e
-if [[ $status -eq 0 || $status -eq 124 ]] || ! rg -q 'Thesis counter unmatched end' "$out_dir/negative.log"; then
+if [[ $status -eq 0 || $status -eq 124 ]] || ! grep -Fq 'Thesis counter unmatched end' "$out_dir/negative.log"; then
   cat "$out_dir/negative.log"; echo 'FAIL expected unmatched-end assertion' >&2; exit 1
 fi
 echo 'THESIS_MONITOR_CHECK_END status=PASS'
