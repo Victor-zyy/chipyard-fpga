@@ -81,6 +81,17 @@ python3 tests/thesis-counters/firmware/rebuild.py \
 
 默认每个 ELF 的 host 超时为 3600 s、TestDriver 上限为 10^9 周期；每 60 s 打印一次宿主机进度。上限不是芯片频率，也不是性能结果。超时不自动判定 RTL 死锁，不重试、不改 seed、不自动改存储模型。程序在 `satp=bare` 的 M-mode 执行，不重现 Linux 页表或 HugeTLB。
 
+运行器的进度检查只读取日志末尾 64 KiB，并显示末尾可见的 CPU cycle、PC、两次采样之间的模拟周期推进速率及日志字节数。`tail_marker=none_in_last_64KiB` 只表示末尾范围没有标记，不表示程序从未产生标记。结束后逐行提取全部计数和错误记录，避免将多 GB 的 Rocket 跟踪整体载入内存；每个用例还生成 `.diagnostic.json`。CPU 周期推进或窗口关闭均不能替代最终数值校验。
+
+如果超时，先诊断现有日志，不直接扩大超时重跑：
+
+```bash
+python3 tests/thesis-counters/firmware/run_suite.py --inspect-log \
+  tests/results-thesis-extended-long-v2-20261129/c2f80_consumer__dram.log
+```
+
+该命令只读日志，不启动模拟器、不修改结果，也不把未完成的测试判为 PASS。若最后硬件窗口已关闭但没有 `THESIS_TEST_END`，再用本次测试实际 ELF 的反汇编核对末尾 PC，区分比较、guard、摘要或其他软件阶段；不能沿用另一次运行的 PC 定位。`+verbose` 的大量逐指令输出和 CPU 对完整输出的逐字节校验/摘要都可能增加宿主机耗时，需要通过日志确认，而非仅凭 wall timeout 推断死锁。
+
 每种模式独立启动模拟器，保持相同 seed 和存储模型。默认采用 Chipyard DRAMSim；`--no-dramsim` 是另一个明确的实验条件，不能与 DRAMSim 数据混为一批。每个工作负载的各模式 `.text` SHA256 必须相同，仅独立 selection 对象的模式初值不同；没有模式间的有意热缓存复用。操作本身造成的缓存差异属于本微基准条件，不推断为板端普遍速度。
 
 运行器自动添加 `+verbose`，开启 `TestDriver.printf_cond` 控制的 Chisel 仿真打印，否则窗口快照不会输出。监控器在窗口结束时由 RTL `printf` 输出 `THESIS_METRIC`，由 Verilator 编译后的宿主机代码写入 stdout/stderr；运行器将两路输出合并到每个测试的 `.log`，分析器再生成 `summary.json` 和 `analysis.json`。这不经过被仿真 CPU 的 UART，也不通过 CPU 逐项读取 counter。`+verbose` 同时启用其他 Chisel 打印，原始日志可能包含 Rocket 执行跟踪，增加宿主机运行时间及日志大小；不能以宿主机耗时衡量加速器性能。
